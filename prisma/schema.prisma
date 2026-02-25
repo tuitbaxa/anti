@@ -1,0 +1,405 @@
+// This is your Prisma schema file for Uzum Market Ecommerce Platform
+// Learn more: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────
+
+enum Role {
+  BUYER
+  SELLER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum PromoType {
+  PERCENT
+  FIXED
+}
+
+enum PaymentMethod {
+  CLICK
+  PAYME
+  UZUM_PAY
+  CASH_ON_DELIVERY
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+// ─────────────────────────────────────────────
+// USER MODULE
+// ─────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  email         String?   @unique
+  phone         String?   @unique
+  name          String
+  avatar        String?
+  passwordHash  String?
+  role          Role      @default(BUYER)
+  isVerified    Boolean   @default(false)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  shop          Shop?
+  orders        Order[]
+  cart          Cart?
+  addresses     Address[]
+  reviews       Review[]
+  wishlists     Wishlist[]
+  notifications Notification[]
+  otpCodes      OtpCode[]
+
+  @@index([email])
+  @@index([phone])
+  @@map("users")
+}
+
+model OtpCode {
+  id        String   @id @default(cuid())
+  userId    String
+  code      String
+  expiresAt DateTime
+  isUsed    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("otp_codes")
+}
+
+model Address {
+  id         String   @id @default(cuid())
+  userId     String
+  fullName   String
+  phone      String
+  region     String
+  city       String
+  district   String?
+  street     String
+  apartment  String?
+  postalCode String?
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders     Order[]
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+// ─────────────────────────────────────────────
+// SHOP / VENDOR MODULE
+// ─────────────────────────────────────────────
+
+model Shop {
+  id          String   @id @default(cuid())
+  sellerId    String   @unique
+  name        String
+  slug        String   @unique
+  description String?
+  logo        String?
+  banner      String?
+  rating      Float    @default(0)
+  reviewCount Int      @default(0)
+  isVerified  Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  phone       String?
+  address     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  seller      User      @relation(fields: [sellerId], references: [id])
+  products    Product[]
+
+  @@index([slug])
+  @@map("shops")
+}
+
+// ─────────────────────────────────────────────
+// CATEGORY MODULE
+// ─────────────────────────────────────────────
+
+model Category {
+  id          String     @id @default(cuid())
+  name        String
+  nameUz      String?
+  slug        String     @unique
+  icon        String?
+  image       String?
+  description String?
+  parentId    String?
+  sortOrder   Int        @default(0)
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+
+  parent      Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryHierarchy")
+  products    Product[]
+
+  @@index([slug])
+  @@index([parentId])
+  @@map("categories")
+}
+
+// ─────────────────────────────────────────────
+// PRODUCT MODULE
+// ─────────────────────────────────────────────
+
+model Product {
+  id            String    @id @default(cuid())
+  shopId        String
+  categoryId    String
+  name          String
+  nameUz        String?
+  slug          String    @unique
+  description   String?
+  price         Decimal   @db.Decimal(15, 2)
+  comparePrice  Decimal?  @db.Decimal(15, 2)
+  sku           String?   @unique
+  stock         Int       @default(0)
+  images        String[]
+  attributes    Json?     // { "color": "red", "material": "cotton" }
+  tags          String[]
+  rating        Float     @default(0)
+  reviewCount   Int       @default(0)
+  soldCount     Int       @default(0)
+  isActive      Boolean   @default(true)
+  isFeatured    Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  shop          Shop          @relation(fields: [shopId], references: [id])
+  category      Category      @relation(fields: [categoryId], references: [id])
+  variants      ProductVariant[]
+  cartItems     CartItem[]
+  orderItems    OrderItem[]
+  reviews       Review[]
+  wishlists     Wishlist[]
+
+  @@index([shopId])
+  @@index([categoryId])
+  @@index([slug])
+  @@index([isActive, isFeatured])
+  @@map("products")
+}
+
+model ProductVariant {
+  id          String    @id @default(cuid())
+  productId   String
+  sku         String    @unique
+  name        String    // e.g. "Color: Red, Size: XL"
+  price       Decimal   @db.Decimal(15, 2)
+  comparePrice Decimal? @db.Decimal(15, 2)
+  stock       Int       @default(0)
+  images      String[]
+  attributes  Json      // { "color": "red", "size": "XL" }
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+
+  @@index([productId])
+  @@map("product_variants")
+}
+
+// ─────────────────────────────────────────────
+// CART MODULE
+// ─────────────────────────────────────────────
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String          @id @default(cuid())
+  cartId    String
+  productId String
+  variantId String?
+  quantity  Int             @default(1)
+  addedAt   DateTime        @default(now())
+
+  cart      Cart            @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product         @relation(fields: [productId], references: [id])
+  variant   ProductVariant? @relation(fields: [variantId], references: [id])
+
+  @@unique([cartId, productId, variantId])
+  @@map("cart_items")
+}
+
+// ─────────────────────────────────────────────
+// ORDER MODULE
+// ─────────────────────────────────────────────
+
+model Order {
+  id              String        @id @default(cuid())
+  userId          String
+  addressId       String
+  status          OrderStatus   @default(PENDING)
+  subtotal        Decimal       @db.Decimal(15, 2)
+  discount        Decimal       @default(0) @db.Decimal(15, 2)
+  deliveryFee     Decimal       @default(0) @db.Decimal(15, 2)
+  total           Decimal       @db.Decimal(15, 2)
+  promoCodeId     String?
+  paymentMethod   PaymentMethod @default(CASH_ON_DELIVERY)
+  paymentStatus   PaymentStatus @default(PENDING)
+  paymentTxId     String?
+  note            String?
+  trackingNumber  String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user            User          @relation(fields: [userId], references: [id])
+  address         Address       @relation(fields: [addressId], references: [id])
+  promoCode       PromoCode?    @relation(fields: [promoCodeId], references: [id])
+  items           OrderItem[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String          @id @default(cuid())
+  orderId     String
+  productId   String
+  variantId   String?
+  name        String          // snapshot at time of order
+  image       String
+  price       Decimal         @db.Decimal(15, 2)
+  quantity    Int
+  total       Decimal         @db.Decimal(15, 2)
+
+  order       Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product         @relation(fields: [productId], references: [id])
+  variant     ProductVariant? @relation(fields: [variantId], references: [id])
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+// ─────────────────────────────────────────────
+// PROMO CODE MODULE
+// ─────────────────────────────────────────────
+
+model PromoCode {
+  id           String    @id @default(cuid())
+  code         String    @unique
+  description  String?
+  type         PromoType @default(PERCENT)
+  value        Decimal   @db.Decimal(10, 2) // 20 -> 20% off, or 50000 -> 50,000 UZS off
+  minOrderAmount Decimal? @db.Decimal(15, 2)
+  maxDiscount  Decimal?  @db.Decimal(15, 2)
+  usageLimit   Int?
+  usedCount    Int       @default(0)
+  isActive     Boolean   @default(true)
+  startsAt     DateTime?
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  orders       Order[]
+
+  @@map("promo_codes")
+}
+
+// ─────────────────────────────────────────────
+// REVIEW MODULE
+// ─────────────────────────────────────────────
+
+model Review {
+  id          String    @id @default(cuid())
+  userId      String
+  productId   String
+  rating      Int       // 1-5
+  title       String?
+  comment     String?
+  images      String[]
+  isVerified  Boolean   @default(false) // verified purchase
+  isApproved  Boolean   @default(true)
+  helpfulCount Int      @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user        User      @relation(fields: [userId], references: [id])
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([productId])
+  @@index([rating])
+  @@map("reviews")
+}
+
+// ─────────────────────────────────────────────
+// WISHLIST MODULE
+// ─────────────────────────────────────────────
+
+model Wishlist {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@map("wishlists")
+}
+
+// ─────────────────────────────────────────────
+// NOTIFICATION MODULE
+// ─────────────────────────────────────────────
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // ORDER_UPDATE | PROMO | SYSTEM
+  title     String
+  body      String
+  imageUrl  String?
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
